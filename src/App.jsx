@@ -7,168 +7,217 @@ import {
   Check,
   Clock,
   Braces,
-  Zap,
-  Code2,
-  History,
+  ExternalLink,
+  FolderOpen,
+  X,
+  KeyRound,
 } from 'lucide-react';
 
-const PRESETS = [
+const COLLECTIONS = [
   {
-    id: 'gh-user',
-    name: 'GitHub User (@kirtan061)',
-    method: 'GET',
-    url: 'https://api.github.com/users/kirtan061',
-    headers: [{ key: 'Accept', value: 'application/vnd.github+json' }],
-    body: '',
-  },
-  {
-    id: 'gh-repos',
-    name: 'GitHub Repositories',
-    method: 'GET',
-    url: 'https://api.github.com/users/kirtan061/repos?sort=updated&per_page=5',
-    headers: [{ key: 'Accept', value: 'application/vnd.github+json' }],
-    body: '',
-  },
-  {
-    id: 'uk-postcode',
-    name: 'UK Postcode Lookup',
-    method: 'GET',
-    url: 'https://api.postcodes.io/postcodes/SW1A1AA',
-    headers: [{ key: 'Accept', value: 'application/json' }],
-    body: '',
-  },
-  {
-    id: 'create-post',
-    name: 'Create JSON Resource (POST)',
-    method: 'POST',
-    url: 'https://jsonplaceholder.typicode.com/posts',
-    headers: [{ key: 'Content-Type', value: 'application/json' }],
-    body: JSON.stringify(
+    folder: 'GitHub REST API',
+    items: [
       {
-        title: 'API Studio Test Payload',
-        author: 'kirtan061',
-        environment: 'production',
+        id: 'gh-user',
+        name: 'Get User Profile',
+        method: 'GET',
+        url: 'https://api.github.com/users/{{ghUser}}',
+        headers: [{ key: 'Accept', value: 'application/vnd.github+json' }],
+        body: '',
       },
-      null,
-      2,
-    ),
+      {
+        id: 'gh-repos',
+        name: 'List User Repos',
+        method: 'GET',
+        url: 'https://api.github.com/users/{{ghUser}}/repos?sort=updated&per_page=5',
+        headers: [{ key: 'Accept', value: 'application/vnd.github+json' }],
+        body: '',
+      },
+    ],
+  },
+  {
+    folder: 'Public Endpoints',
+    items: [
+      {
+        id: 'uk-postcode',
+        name: 'Lookup UK Postcode',
+        method: 'GET',
+        url: 'https://api.postcodes.io/postcodes/{{postcode}}',
+        headers: [{ key: 'Accept', value: 'application/json' }],
+        body: '',
+      },
+      {
+        id: 'create-post',
+        name: 'Create Resource',
+        method: 'POST',
+        url: 'https://jsonplaceholder.typicode.com/posts',
+        headers: [{ key: 'Content-Type', value: 'application/json' }],
+        body: JSON.stringify(
+          { title: 'API Studio Request', userId: 1, env: 'production' },
+          null,
+          2,
+        ),
+      },
+    ],
   },
 ];
 
-const METHOD_COLORS = {
-  GET: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/40',
-  POST: 'text-amber-300 bg-amber-500/15 border-amber-500/40',
-  PUT: 'text-cyan-300 bg-cyan-500/15 border-cyan-500/40',
-  PATCH: 'text-violet-300 bg-violet-500/15 border-violet-500/40',
-  DELETE: 'text-rose-300 bg-rose-500/15 border-rose-500/40',
+const METHOD_BADGE = {
+  GET: 'text-emerald-400',
+  POST: 'text-amber-400',
+  PUT: 'text-sky-400',
+  PATCH: 'text-purple-400',
+  DELETE: 'text-rose-400',
 };
 
+function createTabFromItem(item) {
+  return {
+    tabId: `${item.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: item.name,
+    method: item.method,
+    url: item.url,
+    headers: item.headers.map((h) => ({ ...h })),
+    body: item.body || '',
+    bearerToken: '',
+    response: null,
+  };
+}
+
 export function App() {
-  const [method, setMethod] = useState(PRESETS[0].method);
-  const [url, setUrl] = useState(PRESETS[0].url);
-  const [headers, setHeaders] = useState(PRESETS[0].headers);
-  const [body, setBody] = useState(PRESETS[0].body);
-  const [reqTab, setReqTab] = useState('headers');
-  const [resTab, setResTab] = useState('body');
+  const [tabs, setTabs] = useState([createTabFromItem(COLLECTIONS[0].items[0])]);
+  const [activeTabId, setActiveTabId] = useState(tabs[0].tabId);
+  const [envVars, setEnvVars] = useState({ ghUser: 'kirtan061', postcode: 'SW1A1AA' });
+  const [reqSection, setReqSection] = useState('headers');
+  const [resSection, setResSection] = useState('body');
+  const [codeLang, setCodeLang] = useState('curl');
   const [loading, setLoading] = useState(false);
-  const [response, setResponse] = useState(null);
   const [copied, setCopied] = useState(false);
-  const [history, setHistory] = useState(() => {
-    try {
-      const saved = localStorage.getItem('apistudio_history_v1');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
 
-  const curlSnippet = useMemo(() => {
-    const headerFlags = headers
-      .filter((h) => h.key.trim())
-      .map((h) => `-H "${h.key.trim()}: ${h.value}"`)
-      .join(' \\\n  ');
-    const bodyFlag =
-      method !== 'GET' && body.trim() ? ` \\\n  -d '${body.replace(/'/g, "\\'")}'` : '';
-    return `curl -X ${method} "${url}"${headerFlags ? ` \\\n  ${headerFlags}` : ''}${bodyFlag}`;
-  }, [method, url, headers, body]);
+  const activeTab = tabs.find((t) => t.tabId === activeTabId) || tabs[0];
 
-  const applyPreset = (preset) => {
-    setMethod(preset.method);
-    setUrl(preset.url);
-    setHeaders(preset.headers);
-    setBody(preset.body);
-    setReqTab(preset.method === 'GET' ? 'headers' : 'body');
+  const updateActiveTab = (updater) => {
+    setTabs((prev) =>
+      prev.map((t) => (t.tabId === activeTab.tabId ? { ...t, ...updater(t) } : t)),
+    );
   };
 
-  const handleFormatJson = () => {
+  const resolveEnv = (raw) =>
+    raw.replace(/\{\{(\w+)\}\}/g, (_, key) => envVars[key] ?? `{{${key}}}`);
+
+  const resolvedUrl = resolveEnv(activeTab.url);
+
+  const jsonValidation = useMemo(() => {
+    if (!activeTab.body.trim()) return { valid: true, msg: 'Empty' };
     try {
-      const parsed = JSON.parse(body);
-      setBody(JSON.stringify(parsed, null, 2));
-    } catch {
-      // keep raw text if invalid JSON
+      JSON.parse(activeTab.body);
+      return { valid: true, msg: 'Valid JSON' };
+    } catch (err) {
+      return { valid: false, msg: err.message };
+    }
+  }, [activeTab.body]);
+
+  const codeSnippet = useMemo(() => {
+    const allHeaders = [
+      ...activeTab.headers.filter((h) => h.key.trim()),
+      ...(activeTab.bearerToken.trim()
+        ? [{ key: 'Authorization', value: `Bearer ${activeTab.bearerToken.trim()}` }]
+        : []),
+    ];
+
+    if (codeLang === 'fetch') {
+      const headerObj = Object.fromEntries(allHeaders.map((h) => [h.key, h.value]));
+      const opts = {
+        method: activeTab.method,
+        ...(allHeaders.length ? { headers: headerObj } : {}),
+        ...(activeTab.method !== 'GET' && activeTab.body.trim()
+          ? { body: activeTab.body }
+          : {}),
+      };
+      return `const res = await fetch("${resolvedUrl}", ${JSON.stringify(opts, null, 2)});\nconst data = await res.json();`;
+    }
+
+    const hFlags = allHeaders.map((h) => `  -H "${h.key}: ${h.value}"`).join(' \\\n');
+    const dFlag =
+      activeTab.method !== 'GET' && activeTab.body.trim()
+        ? ` \\\n  -d '${activeTab.body.replace(/'/g, "\\'")}'`
+        : '';
+    return `curl -X ${activeTab.method} "${resolvedUrl}"${hFlags ? ` \\\n${hFlags}` : ''}${dFlag}`;
+  }, [activeTab, resolvedUrl, codeLang]);
+
+  const openPresetInTab = (item) => {
+    const newTab = createTabFromItem(item);
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newTab.tabId);
+    setReqSection(item.method === 'GET' ? 'headers' : 'body');
+  };
+
+  const closeTab = (id) => {
+    if (tabs.length === 1) return;
+    const remaining = tabs.filter((t) => t.tabId !== id);
+    setTabs(remaining);
+    if (activeTabId === id) {
+      setActiveTabId(remaining[remaining.length - 1].tabId);
     }
   };
 
   const handleSend = async (e) => {
     e.preventDefault();
-    if (!url.trim()) return;
+    if (!resolvedUrl.trim()) return;
     setLoading(true);
-    const startedAt = performance.now();
+    const started = performance.now();
 
     try {
       const headerMap = {};
-      headers.forEach((h) => {
-        if (h.key.trim()) headerMap[h.key.trim()] = h.value;
+      activeTab.headers.forEach((h) => {
+        if (h.key.trim()) headerMap[h.key.trim()] = resolveEnv(h.value);
       });
-
-      const options = { method, headers: headerMap };
-      if (method !== 'GET' && method !== 'HEAD' && body.trim()) {
-        options.body = body;
+      if (activeTab.bearerToken.trim()) {
+        headerMap.Authorization = `Bearer ${activeTab.bearerToken.trim()}`;
       }
 
-      const res = await fetch(url.trim(), options);
-      const elapsedMs = Math.round(performance.now() - startedAt);
-      const rawText = await res.text();
-      const sizeKb = (new Blob([rawText]).size / 1024).toFixed(2);
+      const opts = { method: activeTab.method, headers: headerMap };
+      if (activeTab.method !== 'GET' && activeTab.method !== 'HEAD' && activeTab.body.trim()) {
+        opts.body = activeTab.body;
+      }
 
-      let formattedBody = rawText;
+      const res = await fetch(resolvedUrl, opts);
+      const elapsedMs = Math.round(performance.now() - started);
+      const text = await res.text();
+      const sizeKb = (new Blob([text]).size / 1024).toFixed(2);
+
+      let formatted = text;
       try {
-        formattedBody = JSON.stringify(JSON.parse(rawText), null, 2);
+        formatted = JSON.stringify(JSON.parse(text), null, 2);
       } catch {
-        // non-JSON response
+        // plain text
       }
 
       const resHeaders = [];
       res.headers.forEach((v, k) => resHeaders.push({ key: k, value: v }));
 
-      setResponse({
-        ok: res.ok,
-        status: res.status,
-        statusText: res.statusText || (res.ok ? 'OK' : 'Error'),
-        elapsedMs,
-        sizeKb,
-        body: formattedBody,
-        headers: resHeaders,
-      });
-
-      const entry = { id: Date.now(), method, url: url.trim(), status: res.status };
-      const nextHistory = [entry, ...history.filter((h) => h.url !== entry.url || h.method !== entry.method)].slice(0, 6);
-      setHistory(nextHistory);
-      try {
-        localStorage.setItem('apistudio_history_v1', JSON.stringify(nextHistory));
-      } catch {
-        // ignore
-      }
+      updateActiveTab(() => ({
+        response: {
+          ok: res.ok,
+          status: res.status,
+          statusText: res.statusText || (res.ok ? 'OK' : 'Error'),
+          elapsedMs,
+          sizeKb,
+          body: formatted,
+          headers: resHeaders,
+        },
+      }));
     } catch (err) {
-      setResponse({
-        ok: false,
-        status: 0,
-        statusText: 'Network / CORS Error',
-        elapsedMs: Math.round(performance.now() - startedAt),
-        sizeKb: '0.00',
-        body: JSON.stringify({ error: err.message }, null, 2),
-        headers: [],
-      });
+      updateActiveTab(() => ({
+        response: {
+          ok: false,
+          status: 0,
+          statusText: 'Request Failed',
+          elapsedMs: Math.round(performance.now() - started),
+          sizeKb: '0.00',
+          body: JSON.stringify({ error: err.message }, null, 2),
+          headers: [],
+        },
+      }));
     } finally {
       setLoading(false);
     }
@@ -178,118 +227,152 @@ export function App() {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
+      setTimeout(() => setCopied(false), 1500);
     } catch {
       setCopied(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#070712] text-slate-100">
-      <header className="border-b border-slate-800/80 bg-[#0B0B1B]/90 backdrop-blur-md sticky top-0 z-30">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
+    <div className="min-h-screen bg-[#09090B] text-zinc-100 font-sans flex flex-col">
+      {/* Compact Workbench Header */}
+      <header className="border-b border-zinc-800 bg-[#111114]">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between px-4 py-2.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/20 border border-violet-400/40">
-              <Zap className="h-5 w-5 text-violet-300" />
-            </div>
-            <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-white">
-                API Studio <span className="text-violet-400">Playground</span>
-              </h1>
-              <p className="text-xs text-slate-400">
-                Zero-Install Browser REST Client, JSON Inspector &amp; cURL Generator
-              </p>
-            </div>
+            <span className="flex h-7 w-7 items-center justify-center rounded bg-orange-500 font-mono text-xs font-bold text-zinc-950">
+              AS
+            </span>
+            <span className="text-sm font-semibold tracking-tight text-white">
+              API Studio
+            </span>
+            <span className="hidden sm:inline rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-zinc-400">
+              v2.1 Workbench
+            </span>
           </div>
 
-          <a
-            href="https://github.com/kirtan061/api-studio-playground"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-violet-400 transition-colors"
-          >
-            <Code2 className="h-4 w-4" />
-            GitHub Repo
-          </a>
+          <div className="flex items-center gap-3">
+            <div className="hidden md:flex items-center gap-2 text-xs text-zinc-400">
+              <span className="font-mono text-[11px] text-zinc-500">ENV:</span>
+              <input
+                aria-label="ghUser variable"
+                value={envVars.ghUser}
+                onChange={(e) => setEnvVars((p) => ({ ...p, ghUser: e.target.value }))}
+                className="w-24 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-orange-300 focus:border-orange-500 focus:outline-none"
+                title="ghUser environment variable"
+              />
+            </div>
+
+            <a
+              href="https://github.com/kirtan061/api-studio-playground"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-white"
+            >
+              Source
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left Sidebar: Presets & History */}
-          <aside className="lg:col-span-3 space-y-5">
-            <div className="rounded-2xl border border-slate-800 bg-[#0C0C1D] p-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-                Live Public Presets
-              </h2>
-              <div className="space-y-2">
-                {PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => applyPreset(p)}
-                    className="w-full rounded-xl border border-slate-800 bg-[#070712] p-2.5 text-left hover:border-violet-500/50 transition-colors"
-                  >
-                    <span
-                      className={`inline-block rounded px-1.5 py-0.5 font-mono text-[10px] font-bold border ${
-                        METHOD_COLORS[p.method]
-                      }`}
-                    >
-                      {p.method}
-                    </span>
-                    <p className="mt-1.5 text-xs font-semibold text-slate-200 truncate">
-                      {p.name}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {history.length > 0 && (
-              <div className="rounded-2xl border border-slate-800 bg-[#0C0C1D] p-4">
-                <h2 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-                  <History className="h-3.5 w-3.5" />
-                  Recent Requests
-                </h2>
-                <div className="space-y-2">
-                  {history.map((h) => (
-                    <button
-                      key={h.id}
-                      type="button"
-                      onClick={() => {
-                        setMethod(h.method);
-                        setUrl(h.url);
-                      }}
-                      className="w-full rounded-xl border border-slate-800/80 bg-[#070712] px-2.5 py-2 text-left hover:border-slate-700"
-                    >
-                      <div className="flex items-center justify-between text-[10px] font-mono">
-                        <span className="font-bold text-violet-300">{h.method}</span>
-                        <span className={h.status < 400 ? 'text-emerald-400' : 'text-rose-400'}>
-                          {h.status}
-                        </span>
-                      </div>
-                      <p className="mt-1 truncate text-[11px] text-slate-400">{h.url}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </aside>
-
-          {/* Right Main Workspace */}
-          <div className="lg:col-span-9 space-y-5">
-            {/* Request Bar */}
-            <form
-              onSubmit={handleSend}
-              className="flex flex-col sm:flex-row gap-2.5 rounded-2xl border border-slate-800 bg-[#0C0C1D] p-2.5"
+      {/* Main Split IDE */}
+      <div className="mx-auto w-full max-w-[1440px] flex-1 grid grid-cols-1 lg:grid-cols-12">
+        {/* Collections Sidebar */}
+        <aside className="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-zinc-800 bg-[#0E0E11] p-3 space-y-4">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              Collections
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                openPresetInTab({
+                  id: 'blank',
+                  name: 'Untitled Request',
+                  method: 'GET',
+                  url: 'https://api.github.com/users/kirtan061',
+                  headers: [{ key: 'Accept', value: 'application/json' }],
+                  body: '',
+                })
+              }
+              className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-orange-400 hover:bg-zinc-800"
             >
+              <Plus className="h-3 w-3" />
+              New
+            </button>
+          </div>
+
+          {COLLECTIONS.map((group) => (
+            <div key={group.folder} className="space-y-1">
+              <div className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-zinc-400">
+                <FolderOpen className="h-3.5 w-3.5 text-zinc-500" />
+                {group.folder}
+              </div>
+              {group.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => openPresetInTab(item)}
+                  className="w-full flex items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-zinc-300 hover:bg-zinc-800/80 transition-colors"
+                >
+                  <span className={`w-10 shrink-0 font-mono text-[10px] font-bold ${METHOD_BADGE[item.method]}`}>
+                    {item.method}
+                  </span>
+                  <span className="truncate">{item.name}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </aside>
+
+        {/* Request + Response Pane */}
+        <main className="lg:col-span-9 flex flex-col bg-[#09090B]">
+          {/* Multi-tab strip */}
+          <div className="flex items-center overflow-x-auto border-b border-zinc-800 bg-[#111114] px-2">
+            {tabs.map((tab) => {
+              const isActive = tab.tabId === activeTab.tabId;
+              return (
+                <div
+                  key={tab.tabId}
+                  className={`group flex items-center gap-2 border-r border-zinc-800 px-3 py-2 text-xs cursor-pointer ${
+                    isActive
+                      ? 'bg-[#09090B] text-white border-t-2 border-t-orange-500'
+                      : 'text-zinc-500 hover:text-zinc-300'
+                  }`}
+                  onClick={() => setActiveTabId(tab.tabId)}
+                >
+                  <span className={`font-mono text-[10px] font-bold ${METHOD_BADGE[tab.method]}`}>
+                    {tab.method}
+                  </span>
+                  <span className="max-w-[140px] truncate">{tab.name}</span>
+                  {tabs.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={`Close ${tab.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeTab(tab.tabId);
+                      }}
+                      className="rounded p-0.5 text-zinc-600 hover:bg-zinc-800 hover:text-zinc-200"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="p-4 space-y-4">
+            {/* URL Bar */}
+            <form onSubmit={handleSend} className="flex flex-col sm:flex-row gap-2">
               <select
                 aria-label="HTTP Method"
-                value={method}
-                onChange={(e) => setMethod(e.target.value)}
-                className="rounded-xl border border-slate-800 bg-[#070712] px-3 py-2.5 font-mono text-xs font-bold text-violet-300 focus:border-violet-400 focus:outline-none"
+                value={activeTab.method}
+                onChange={(e) => updateActiveTab(() => ({ method: e.target.value }))}
+                className="rounded-md border border-zinc-800 bg-[#111114] px-3 py-2 font-mono text-xs font-bold text-orange-400 focus:border-orange-500 focus:outline-none"
               >
-                {Object.keys(METHOD_COLORS).map((m) => (
+                {Object.keys(METHOD_BADGE).map((m) => (
                   <option key={m} value={m}>
                     {m}
                   </option>
@@ -297,40 +380,47 @@ export function App() {
               </select>
 
               <input
-                type="url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://api.github.com/users/kirtan061"
-                className="flex-1 rounded-xl border border-slate-800 bg-[#070712] px-3.5 py-2.5 font-mono text-xs sm:text-sm text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
+                type="text"
+                value={activeTab.url}
+                onChange={(e) => updateActiveTab(() => ({ url: e.target.value }))}
+                placeholder="https://api.github.com/users/{{ghUser}}"
+                className="flex-1 rounded-md border border-zinc-800 bg-[#111114] px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-orange-500 focus:outline-none"
               />
 
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-400 disabled:opacity-60 transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 rounded-md bg-orange-500 px-5 py-2 text-xs font-bold text-zinc-950 hover:bg-orange-400 disabled:opacity-60 transition-colors"
               >
-                <Send className="h-4 w-4" />
+                <Send className="h-3.5 w-3.5" />
                 {loading ? 'Sending...' : 'Send'}
               </button>
             </form>
 
-            {/* Request Config Tabs */}
-            <section className="rounded-2xl border border-slate-800 bg-[#0C0C1D] overflow-hidden">
-              <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
-                <div className="flex gap-2">
+            {resolvedUrl !== activeTab.url && (
+              <p className="font-mono text-[11px] text-zinc-500 truncate">
+                Resolved: <span className="text-zinc-300">{resolvedUrl}</span>
+              </p>
+            )}
+
+            {/* Request Sub-tabs */}
+            <div className="rounded-md border border-zinc-800 bg-[#111114] overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-3 py-2">
+                <div className="flex gap-1">
                   {[
-                    { id: 'headers', label: `Headers (${headers.length})` },
-                    { id: 'body', label: 'JSON Body' },
-                    { id: 'curl', label: 'cURL Export' },
+                    { id: 'headers', label: `Headers (${activeTab.headers.length})` },
+                    { id: 'auth', label: 'Auth' },
+                    { id: 'body', label: 'Body' },
+                    { id: 'code', label: 'Codegen' },
                   ].map((t) => (
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => setReqTab(t.id)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        reqTab === t.id
-                          ? 'bg-violet-500/20 text-violet-200 border border-violet-500/40'
-                          : 'text-slate-400 hover:text-white'
+                      onClick={() => setReqSection(t.id)}
+                      className={`rounded px-2.5 py-1 text-xs font-medium ${
+                        reqSection === t.id
+                          ? 'bg-zinc-800 text-white'
+                          : 'text-zinc-400 hover:text-zinc-200'
                       }`}
                     >
                       {t.label}
@@ -338,69 +428,118 @@ export function App() {
                   ))}
                 </div>
 
-                {reqTab === 'body' && (
-                  <button
-                    type="button"
-                    onClick={handleFormatJson}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:border-violet-400"
-                  >
-                    <Braces className="h-3.5 w-3.5 text-violet-300" />
-                    Prettify JSON
-                  </button>
+                {reqSection === 'body' && (
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-[11px] font-mono ${
+                        jsonValidation.valid ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {jsonValidation.msg}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          updateActiveTab((t) => ({
+                            body: JSON.stringify(JSON.parse(t.body), null, 2),
+                          }));
+                        } catch {
+                          // ignore invalid JSON
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-zinc-700 px-2 py-0.5 text-[11px] text-zinc-300 hover:border-zinc-500"
+                    >
+                      <Braces className="h-3 w-3" />
+                      Format
+                    </button>
+                  </div>
                 )}
 
-                {reqTab === 'curl' && (
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(curlSnippet)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:border-violet-400"
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                    Copy cURL
-                  </button>
+                {reqSection === 'code' && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCodeLang('curl')}
+                      className={`rounded px-2 py-0.5 text-[11px] font-mono ${
+                        codeLang === 'curl' ? 'bg-zinc-800 text-orange-300' : 'text-zinc-500'
+                      }`}
+                    >
+                      cURL
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCodeLang('fetch')}
+                      className={`rounded px-2 py-0.5 text-[11px] font-mono ${
+                        codeLang === 'fetch' ? 'bg-zinc-800 text-orange-300' : 'text-zinc-500'
+                      }`}
+                    >
+                      fetch()
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(codeSnippet)}
+                      className="inline-flex items-center gap-1 text-[11px] text-zinc-300 hover:text-white"
+                    >
+                      {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                      Copy
+                    </button>
+                  </div>
                 )}
               </div>
 
-              <div className="p-4">
-                {reqTab === 'headers' && (
-                  <div className="space-y-2.5">
-                    {headers.map((h, idx) => (
+              <div className="p-3">
+                {reqSection === 'headers' && (
+                  <div className="space-y-2">
+                    {activeTab.headers.map((h, idx) => (
                       <div key={idx} className="flex gap-2">
                         <input
                           type="text"
-                          placeholder="Header Key"
                           value={h.key}
+                          placeholder="Key"
                           onChange={(e) =>
-                            setHeaders((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, key: e.target.value } : item)),
-                            )
+                            updateActiveTab((t) => ({
+                              headers: t.headers.map((item, i) =>
+                                i === idx ? { ...item, key: e.target.value } : item,
+                              ),
+                            }))
                           }
-                          className="w-1/3 rounded-lg border border-slate-800 bg-[#070712] px-3 py-2 font-mono text-xs text-white focus:border-violet-400 focus:outline-none"
+                          className="w-1/3 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 focus:border-orange-500 focus:outline-none"
                         />
                         <input
                           type="text"
-                          placeholder="Value"
                           value={h.value}
+                          placeholder="Value"
                           onChange={(e) =>
-                            setHeaders((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, value: e.target.value } : item)),
-                            )
+                            updateActiveTab((t) => ({
+                              headers: t.headers.map((item, i) =>
+                                i === idx ? { ...item, value: e.target.value } : item,
+                              ),
+                            }))
                           }
-                          className="flex-1 rounded-lg border border-slate-800 bg-[#070712] px-3 py-2 font-mono text-xs text-white focus:border-violet-400 focus:outline-none"
+                          className="flex-1 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 focus:border-orange-500 focus:outline-none"
                         />
                         <button
                           type="button"
-                          onClick={() => setHeaders((prev) => prev.filter((_, i) => i !== idx))}
-                          className="rounded-lg px-2 text-slate-500 hover:text-rose-300"
+                          onClick={() =>
+                            updateActiveTab((t) => ({
+                              headers: t.headers.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="px-2 text-zinc-500 hover:text-rose-400"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     ))}
                     <button
                       type="button"
-                      onClick={() => setHeaders((prev) => [...prev, { key: '', value: '' }])}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-300 hover:text-violet-200"
+                      onClick={() =>
+                        updateActiveTab((t) => ({
+                          headers: [...t.headers, { key: '', value: '' }],
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-medium text-orange-400 hover:text-orange-300"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Add Header
@@ -408,100 +547,107 @@ export function App() {
                   </div>
                 )}
 
-                {reqTab === 'body' && (
+                {reqSection === 'auth' && (
+                  <div className="flex items-center gap-3">
+                    <KeyRound className="h-4 w-4 text-zinc-500 shrink-0" />
+                    <input
+                      type="password"
+                      value={activeTab.bearerToken}
+                      onChange={(e) => updateActiveTab(() => ({ bearerToken: e.target.value }))}
+                      placeholder="Optional Bearer Token (auto-attaches Authorization header)"
+                      className="flex-1 rounded border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-orange-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                {reqSection === 'body' && (
                   <textarea
-                    value={body}
-                    onChange={(e) => setBody(e.target.value)}
                     rows={6}
+                    value={activeTab.body}
+                    onChange={(e) => updateActiveTab(() => ({ body: e.target.value }))}
                     placeholder='{"key": "value"}'
-                    className="w-full rounded-xl border border-slate-800 bg-[#070712] p-3 font-mono text-xs text-emerald-200 focus:border-violet-400 focus:outline-none"
+                    className="w-full rounded border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-zinc-100 focus:border-orange-500 focus:outline-none"
                   />
                 )}
 
-                {reqTab === 'curl' && (
-                  <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-[#070712] p-3 font-mono text-xs text-cyan-200">
-                    {curlSnippet}
+                {reqSection === 'code' && (
+                  <pre className="overflow-x-auto rounded border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-zinc-200">
+                    {codeSnippet}
                   </pre>
                 )}
               </div>
-            </section>
+            </div>
 
-            {/* Response Panel */}
-            <section className="rounded-2xl border border-slate-800 bg-[#0C0C1D] overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
-                <div className="flex items-center gap-2">
+            {/* Response Pane */}
+            <div className="rounded-md border border-zinc-800 bg-[#111114] overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-3 py-2">
+                <div className="flex gap-1">
                   <button
                     type="button"
-                    onClick={() => setResTab('body')}
-                    className={`rounded-lg px-3 py-1 text-xs font-semibold ${
-                      resTab === 'body' ? 'bg-slate-800 text-white' : 'text-slate-400'
+                    onClick={() => setResSection('body')}
+                    className={`rounded px-2.5 py-1 text-xs font-medium ${
+                      resSection === 'body' ? 'bg-zinc-800 text-white' : 'text-zinc-400'
                     }`}
                   >
-                    Response Body
+                    Response
                   </button>
                   <button
                     type="button"
-                    onClick={() => setResTab('headers')}
-                    className={`rounded-lg px-3 py-1 text-xs font-semibold ${
-                      resTab === 'headers' ? 'bg-slate-800 text-white' : 'text-slate-400'
+                    onClick={() => setResSection('headers')}
+                    className={`rounded px-2.5 py-1 text-xs font-medium ${
+                      resSection === 'headers' ? 'bg-zinc-800 text-white' : 'text-zinc-400'
                     }`}
                   >
-                    Headers ({response?.headers?.length || 0})
+                    Headers ({activeTab.response?.headers?.length || 0})
                   </button>
                 </div>
 
-                {response && (
-                  <div className="flex items-center gap-3 text-xs font-mono">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 font-bold ${
-                        response.ok
-                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'
-                          : 'bg-rose-500/15 text-rose-300 border border-rose-500/40'
-                      }`}
-                    >
-                      {response.status} {response.statusText}
+                {activeTab.response && (
+                  <div className="flex items-center gap-3 font-mono text-xs">
+                    <span className={activeTab.response.ok ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                      {activeTab.response.status} {activeTab.response.statusText}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-slate-400">
-                      <Clock className="h-3.5 w-3.5" />
-                      {response.elapsedMs} ms
+                    <span className="inline-flex items-center gap-1 text-zinc-400">
+                      <Clock className="h-3 w-3" />
+                      {activeTab.response.elapsedMs}ms
                     </span>
-                    <span className="text-slate-400">{response.sizeKb} KB</span>
+                    <span className="text-zinc-400">{activeTab.response.sizeKb} KB</span>
                     <button
                       type="button"
-                      onClick={() => handleCopy(response.body)}
-                      className="inline-flex items-center gap-1 text-violet-300 hover:text-violet-200"
+                      onClick={() => handleCopy(activeTab.response.body)}
+                      className="text-zinc-300 hover:text-white inline-flex items-center gap-1"
                     >
-                      <Copy className="h-3.5 w-3.5" />
+                      <Copy className="h-3 w-3" />
                       Copy
                     </button>
                   </div>
                 )}
               </div>
 
-              <div className="p-4">
-                {!response ? (
-                  <p className="py-10 text-center text-xs text-slate-500">
-                    Click <strong>Send</strong> to test any public REST API endpoint and inspect its live JSON payload.
-                  </p>
-                ) : resTab === 'body' ? (
-                  <pre className="max-h-[400px] overflow-auto rounded-xl border border-slate-800 bg-[#070712] p-4 font-mono text-xs leading-relaxed text-emerald-200">
-                    {response.body}
+              <div className="p-3">
+                {!activeTab.response ? (
+                  <div className="py-12 text-center text-xs text-zinc-500">
+                    Hit <strong className="text-zinc-300">Send</strong> to inspect live HTTP response headers and formatted JSON.
+                  </div>
+                ) : resSection === 'body' ? (
+                  <pre className="max-h-[400px] overflow-auto rounded border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs leading-5 text-zinc-200">
+                    {activeTab.response.body}
                   </pre>
                 ) : (
-                  <div className="max-h-[340px] overflow-auto space-y-1.5 font-mono text-xs">
-                    {response.headers.map((h) => (
-                      <div key={h.key} className="flex gap-3 border-b border-slate-800/60 py-1.5">
-                        <span className="w-48 shrink-0 font-bold text-violet-300">{h.key}</span>
-                        <span className="text-slate-300 break-all">{h.value}</span>
+                  <div className="max-h-[320px] overflow-auto space-y-1 font-mono text-xs">
+                    {activeTab.response.headers.map((h) => (
+                      <div key={h.key} className="flex gap-4 border-b border-zinc-800/60 py-1">
+                        <span className="w-48 shrink-0 text-zinc-400">{h.key}</span>
+                        <span className="text-zinc-200 break-all">{h.value}</span>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-            </section>
+            </div>
           </div>
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
